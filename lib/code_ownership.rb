@@ -1,26 +1,26 @@
-# frozen_string_literal: true
 # typed: strict
+# frozen_string_literal: true
 
-require 'code_teams'
-require 'sorbet-runtime'
-require 'json'
-require 'packs-specification'
-require 'code_ownership/version'
-require 'code_ownership/private/file_path_finder'
-require 'code_ownership/private/file_path_team_cache'
-require 'code_ownership/private/team_finder'
-require 'code_ownership/private/for_file_output_builder'
-require 'code_ownership/cli'
+require "code_teams"
+require "sorbet-runtime"
+require "json"
+require "packs-specification"
+require "code_ownership/version"
+require "code_ownership/private/file_path_finder"
+require "code_ownership/private/file_path_team_cache"
+require "code_ownership/private/team_finder"
+require "code_ownership/private/for_file_output_builder"
+require "code_ownership/cli"
 
 begin
   RUBY_VERSION =~ /(\d+\.\d+)/
   require "code_ownership/#{Regexp.last_match(1)}/code_ownership"
 rescue LoadError
-  require 'code_ownership/code_ownership'
+  require "code_ownership/code_ownership"
 end
 
 if defined?(Packwerk)
-  require 'code_ownership/private/permit_pack_owner_top_level_key'
+  require "code_ownership/private/permit_pack_owner_top_level_key"
 end
 
 module CodeOwnership
@@ -36,8 +36,10 @@ module CodeOwnership
   # Returns the version of the code_ownership gem and the codeowners-rs gem.
   sig { returns(T::Array[String]) }
   def self.version
-    ["code_ownership version: #{VERSION}",
-     "codeowners-rs version: #{::RustCodeOwners.version}"]
+    [
+      "code_ownership version: #{VERSION}",
+      "codeowners-rs version: #{::RustCodeOwners.version}",
+    ]
   end
 
   # Returns the owning team for a given file path.
@@ -281,12 +283,12 @@ module CodeOwnership
 
     # Remove the team annotation and any trailing newlines after it
     team_pattern = %r{\A(?:#|//|-#) @team .*\n+}
-    new_content = content.sub(team_pattern, '')
+    new_content = content.sub(team_pattern, "")
 
     filepath.write(new_content) if new_content != content
   rescue ArgumentError => e
     # Handle invalid byte sequences gracefully
-    raise unless e.message.include?('invalid byte sequence')
+    raise unless e.message.include?("invalid byte sequence")
   end
 
   # Given a backtrace from either `Exception#backtrace` or `caller`, find the

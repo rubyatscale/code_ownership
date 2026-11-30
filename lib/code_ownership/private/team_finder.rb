@@ -1,5 +1,5 @@
-# frozen_string_literal: true
 # typed: strict
+# frozen_string_literal: true
 
 module CodeOwnership
   module Private
@@ -8,7 +8,7 @@ module CodeOwnership
 
       sig { params(file_path: String, allow_raise: T::Boolean).returns(T.nilable(CodeTeams::Team)) }
       def self.for_file(file_path, allow_raise: false)
-        return nil if file_path.start_with?('./')
+        return nil if file_path.start_with?("./")
 
         return FilePathTeamCache.get(file_path) if FilePathTeamCache.cached?(file_path)
 
@@ -60,7 +60,7 @@ module CodeOwnership
 
       sig { params(package: Packs::Pack).returns(T.nilable(::CodeTeams::Team)) }
       def self.for_package(package)
-        owner_name = package.raw_hash['owner'] || package.metadata['owner']
+        owner_name = package.raw_hash["owner"] || package.metadata["owner"]
         return nil if owner_name.nil?
 
         find_team!(owner_name, allow_raise: true)
