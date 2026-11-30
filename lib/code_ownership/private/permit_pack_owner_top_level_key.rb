@@ -1,7 +1,7 @@
 # typed: strict
 # frozen_string_literal: true
 
-require 'packwerk'
+require "packwerk"
 
 module CodeOwnership
   module Private
@@ -16,7 +16,7 @@ module CodeOwnership
 
       sig { override.returns(T::Array[String]) }
       def permitted_keys
-        %w[owner]
+        %w(owner)
       end
     end
   end

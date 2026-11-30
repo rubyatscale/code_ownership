@@ -1,5 +1,5 @@
-# frozen_string_literal: true
 # typed: strict
+# frozen_string_literal: true
 
 module CodeOwnership
   module Private
@@ -22,8 +22,8 @@ module CodeOwnership
 
       UNOWNED_OUTPUT = T.let(
         {
-          team_name: 'Unowned',
-          team_yml: 'Unowned'
+          team_name: "Unowned",
+          team_yml: "Unowned",
         },
         T::Hash[Symbol, T.untyped]
       )
@@ -47,7 +47,7 @@ module CodeOwnership
         {
           team_name: result[:team_name],
           team_yml: result[:team_config_yml],
-          description: result[:reasons]
+          description: result[:reasons],
         }
       end
 
@@ -60,7 +60,7 @@ module CodeOwnership
         else
           {
             team_name: team.name,
-            team_yml: team.config_yml
+            team_yml: team.config_yml,
           }
         end
       end

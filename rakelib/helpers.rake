@@ -1,3 +1,4 @@
+# typed: false
 # frozen_string_literal: true
 
 REPO_FILES = Rake::FileList.new
@@ -15,7 +16,7 @@ def filesize(*files)
 end
 
 def repo_files
-  REPO_FILES.include(`git ls-files`.split("\n")) if REPO_FILES.empty?
+  REPO_FILES.include(%x(git ls-files).split("\n")) if REPO_FILES.empty?
   REPO_FILES
 end
 

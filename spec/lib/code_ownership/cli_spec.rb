@@ -1,20 +1,21 @@
+# typed: false
 # frozen_string_literal: true
 
 RSpec.describe CodeOwnership::Cli do
   subject { CodeOwnership::Cli.run!(argv) }
 
-  describe 'validate' do
-    let(:argv) { ['validate'] }
+  describe "validate" do
+    let(:argv) { ["validate"] }
     let(:owned_globs) { nil }
 
     before do
       write_configuration(owned_globs: owned_globs)
-      write_file('app/services/my_file.rb')
-      write_file('frontend/javascripts/my_file.jsx')
+      write_file("app/services/my_file.rb")
+      write_file("frontend/javascripts/my_file.jsx")
     end
 
-    context 'when run without arguments' do
-      it 'runs validations with the right defaults' do
+    context "when run without arguments" do
+      it "runs validations with the right defaults" do
         expect(CodeOwnership).to receive(:validate!) do |args|
           expect(args[:autocorrect]).to eq true
           expect(args[:stage_changes]).to eq true
@@ -23,15 +24,15 @@ RSpec.describe CodeOwnership::Cli do
         subject
       end
 
-      context 'with errors' do
-        it 'with errors' do
+      context "with errors" do
+        it "with errors" do
           expect { subject }.to raise_error(StandardError, /Some files are missing ownership/)
         end
       end
 
-      context 'without errors' do
+      context "without errors" do
         before do
-          write_file('config/teams/my_team.yml', <<~YML)
+          write_file("config/teams/my_team.yml", <<~YML)
             name: My Team
             github:
               team: '@my-team'
@@ -40,31 +41,32 @@ RSpec.describe CodeOwnership::Cli do
             - frontend/**/*.jsx
           YML
         end
-        it 'has empty output' do
+
+        it "has empty output" do
           expect(CodeOwnership::Cli).to_not receive(:puts)
           subject
         end
       end
     end
 
-    context 'with explicit file arguments' do
-      let(:argv) { ['validate', 'app/services/my_file.rb', 'frontend/javascripts/my_file.jsx'] }
+    context "with explicit file arguments" do
+      let(:argv) { ["validate", "app/services/my_file.rb", "frontend/javascripts/my_file.jsx"] }
 
-      it 'validates only the specified files' do
+      it "validates only the specified files" do
         expect(CodeOwnership).to receive(:validate!) do |args|
-          expect(args[:files]).to match_array(['app/services/my_file.rb', 'frontend/javascripts/my_file.jsx'])
+          expect(args[:files]).to match_array(["app/services/my_file.rb", "frontend/javascripts/my_file.jsx"])
           expect(args[:autocorrect]).to eq true
           expect(args[:stage_changes]).to eq true
         end
         subject
       end
 
-      context 'with options' do
-        let(:argv) { ['validate', '--skip-autocorrect', '--skip-stage', 'app/services/my_file.rb'] }
+      context "with options" do
+        let(:argv) { ["validate", "--skip-autocorrect", "--skip-stage", "app/services/my_file.rb"] }
 
-        it 'passes the options correctly' do
+        it "passes the options correctly" do
           expect(CodeOwnership).to receive(:validate!) do |args|
-            expect(args[:files]).to eq(['app/services/my_file.rb'])
+            expect(args[:files]).to eq(["app/services/my_file.rb"])
             expect(args[:autocorrect]).to eq false
             expect(args[:stage_changes]).to eq false
           end
@@ -72,44 +74,44 @@ RSpec.describe CodeOwnership::Cli do
         end
       end
 
-      context 'when combined with --diff flag' do
-        let(:argv) { ['validate', '--diff', 'app/services/my_file.rb'] }
+      context "when combined with --diff flag" do
+        let(:argv) { ["validate", "--diff", "app/services/my_file.rb"] }
 
         before do
           allow(ENV).to receive(:fetch).and_call_original
-          allow(ENV).to receive(:fetch).with('CODEOWNERS_GIT_STAGED_FILES').and_return('other_file.rb')
+          allow(ENV).to receive(:fetch).with("CODEOWNERS_GIT_STAGED_FILES").and_return("other_file.rb")
         end
 
-        it 'prioritizes explicit files over git diff' do
+        it "prioritizes explicit files over git diff" do
           expect(CodeOwnership).to receive(:validate!) do |args|
-            expect(args[:files]).to eq(['app/services/my_file.rb'])
+            expect(args[:files]).to eq(["app/services/my_file.rb"])
           end
           subject
         end
       end
     end
 
-    context 'with --diff argument' do
-      let(:argv) { ['validate', '--diff'] }
+    context "with --diff argument" do
+      let(:argv) { ["validate", "--diff"] }
 
       before do
         allow(ENV).to receive(:fetch).and_call_original
-        allow(ENV).to receive(:fetch).with('CODEOWNERS_GIT_STAGED_FILES').and_return('app/services/my_file.rb')
+        allow(ENV).to receive(:fetch).with("CODEOWNERS_GIT_STAGED_FILES").and_return("app/services/my_file.rb")
       end
 
-      context 'when there are multiple owned_globs' do
-        let(:owned_globs) { ['app/*/**', 'lib/*/**'] }
+      context "when there are multiple owned_globs" do
+        let(:owned_globs) { ["app/*/**", "lib/*/**"] }
 
-        it 'validates the tracked file' do
+        it "validates the tracked file" do
           expect { subject }.to raise_error StandardError
         end
       end
     end
 
-    context 'with --skip-autocorrect' do
-      let(:argv) { ['validate', '--skip-autocorrect'] }
+    context "with --skip-autocorrect" do
+      let(:argv) { ["validate", "--skip-autocorrect"] }
 
-      it 'passes autocorrect: false' do
+      it "passes autocorrect: false" do
         expect(CodeOwnership).to receive(:validate!) do |args|
           expect(args[:autocorrect]).to eq false
           expect(args[:stage_changes]).to eq true
@@ -118,10 +120,10 @@ RSpec.describe CodeOwnership::Cli do
       end
     end
 
-    context 'with --skip-stage' do
-      let(:argv) { ['validate', '--skip-stage'] }
+    context "with --skip-stage" do
+      let(:argv) { ["validate", "--skip-stage"] }
 
-      it 'passes stage_changes: false' do
+      it "passes stage_changes: false" do
         expect(CodeOwnership).to receive(:validate!) do |args|
           expect(args[:autocorrect]).to eq true
           expect(args[:stage_changes]).to eq false
@@ -130,10 +132,10 @@ RSpec.describe CodeOwnership::Cli do
       end
     end
 
-    context 'with --help' do
-      let(:argv) { ['validate', '--help'] }
+    context "with --help" do
+      let(:argv) { ["validate", "--help"] }
 
-      it 'shows help and exits' do
+      it "shows help and exits" do
         expect(CodeOwnership).not_to receive(:validate!)
         expect(CodeOwnership::Cli).to receive(:puts).at_least(:once)
         expect { subject }.to raise_error(SystemExit)
@@ -141,11 +143,11 @@ RSpec.describe CodeOwnership::Cli do
     end
   end
 
-  context 'for_team' do
+  context "for_team" do
     before do
       write_configuration(owned_globs: nil)
-      write_file('app/services/my_file.rb')
-      write_file('config/teams/my_team.yml', <<~YML)
+      write_file("app/services/my_file.rb")
+      write_file("config/teams/my_team.yml", <<~YML)
         name: My Team
         github:
           team: '@my-team'
@@ -154,51 +156,52 @@ RSpec.describe CodeOwnership::Cli do
         - frontend/**/*.jsx
       YML
     end
-    let(:argv) { ['for_team', 'My Team'] }
 
-    it 'outputs the team info in human readable format' do
-      expect(CodeOwnership::Cli).to receive(:puts).with('# Code Ownership Report for `My Team` Team')
+    let(:argv) { ["for_team", "My Team"] }
+
+    it "outputs the team info in human readable format" do
+      expect(CodeOwnership::Cli).to receive(:puts).with("# Code Ownership Report for `My Team` Team")
       subject
     end
 
-    context 'with no team provided' do
-      let(:argv) { ['for_team'] }
+    context "with no team provided" do
+      let(:argv) { ["for_team"] }
 
-      it 'raises argument error' do
+      it "raises argument error" do
         expect { subject }.to raise_error("Please pass in one team. Use `#{described_class::EXECUTABLE} for_team --help` for more info")
       end
     end
 
-    context 'with multiple teams provided' do
-      let(:argv) { %w[for_team A B] }
+    context "with multiple teams provided" do
+      let(:argv) { %w(for_team A B) }
 
-      it 'raises argument error' do
+      it "raises argument error" do
         expect { subject }.to raise_error("Please pass in one team. Use `#{described_class::EXECUTABLE} for_team --help` for more info")
       end
     end
 
-    context 'with --help' do
-      let(:argv) { ['for_team', '--help'] }
+    context "with --help" do
+      let(:argv) { ["for_team", "--help"] }
 
-      it 'shows help and exits' do
+      it "shows help and exits" do
         expect(CodeOwnership::Cli).to receive(:puts).at_least(:once)
         expect { subject }.to raise_error(SystemExit)
       end
     end
   end
 
-  describe 'for_file' do
+  describe "for_file" do
     before do
       write_configuration
 
-      write_file('app/services/my_file.rb', <<~RB)
+      write_file("app/services/my_file.rb", <<~RB)
         class MyFile
           def initialize
             @team = 'My Team'
           end
         end
       RB
-      write_file('config/teams/my_team.yml', <<~YML)
+      write_file("config/teams/my_team.yml", <<~YML)
         name: My Team
         github:
           team: '@my-team'
@@ -207,11 +210,11 @@ RSpec.describe CodeOwnership::Cli do
       YML
     end
 
-    context 'when run with no flags' do
-      context 'when run with one file' do
-        let(:argv) { ['for_file', 'app/services/my_file.rb'] }
+    context "when run with no flags" do
+      context "when run with one file" do
+        let(:argv) { ["for_file", "app/services/my_file.rb"] }
 
-        it 'outputs the team info in human readable format' do
+        it "outputs the team info in human readable format" do
           expect(CodeOwnership::Cli).to receive(:puts).with(<<~MSG)
             Team: My Team
             Team YML: config/teams/my_team.yml
@@ -220,10 +223,10 @@ RSpec.describe CodeOwnership::Cli do
         end
       end
 
-      context 'when run with --verbose' do
-        let(:argv) { ['for_file', 'app/services/my_file.rb', '--verbose'] }
+      context "when run with --verbose" do
+        let(:argv) { ["for_file", "app/services/my_file.rb", "--verbose"] }
 
-        it 'outputs the team info in human readable format' do
+        it "outputs the team info in human readable format" do
           expect(CodeOwnership::Cli).to receive(:puts).with(<<~MSG)
             Team: My Team
             Team YML: config/teams/my_team.yml
@@ -234,43 +237,44 @@ RSpec.describe CodeOwnership::Cli do
         end
       end
 
-      context 'when run with no files' do
-        let(:argv) { ['for_file'] }
+      context "when run with no files" do
+        let(:argv) { ["for_file"] }
 
-        it 'outputs the team info in human readable format' do
+        it "outputs the team info in human readable format" do
           expect { subject }.to raise_error "Please pass in one file. Use `#{described_class::EXECUTABLE} for_file --help` for more info"
         end
       end
 
-      context 'when run with multiple files' do
-        let(:argv) { ['for_file', 'app/services/my_file.rb', 'app/services/my_file2.rb'] }
+      context "when run with multiple files" do
+        let(:argv) { ["for_file", "app/services/my_file.rb", "app/services/my_file2.rb"] }
 
-        it 'outputs the team info in human readable format' do
+        it "outputs the team info in human readable format" do
           expect { subject }.to raise_error "Please pass in one file. Use `#{described_class::EXECUTABLE} for_file --help` for more info"
         end
       end
     end
 
-    context 'when run with --json' do
-      let(:argv) { ['for_file', '--json', 'app/services/my_file.rb'] }
+    context "when run with --json" do
+      let(:argv) { ["for_file", "--json", "app/services/my_file.rb"] }
 
-      context 'when run with one file' do
-        it 'outputs JSONified information to the console' do
+      context "when run with one file" do
+        it "outputs JSONified information to the console" do
           json = {
-            team_name: 'My Team',
-            team_yml: 'config/teams/my_team.yml'
+            team_name: "My Team",
+            team_yml: "config/teams/my_team.yml",
           }
           expect(CodeOwnership::Cli).to receive(:puts).with(json.to_json)
           subject
         end
 
-        context 'when run with --verbose' do
-          let(:argv) { ['for_file', '--json', '--verbose', 'app/services/my_file.rb'] }
-          it 'outputs JSONified information to the console' do
+        context "when run with --verbose" do
+          let(:argv) { ["for_file", "--json", "--verbose", "app/services/my_file.rb"] }
+
+          it "outputs JSONified information to the console" do
             json = {
-              team_name: 'My Team',
-              team_yml: 'config/teams/my_team.yml',
-              description: ['Owner specified in Team YML as an owned_glob `app/**/*.rb`']
+              team_name: "My Team",
+              team_yml: "config/teams/my_team.yml",
+              description: ["Owner specified in Team YML as an owned_glob `app/**/*.rb`"],
             }
             expect(CodeOwnership::Cli).to receive(:puts).with(json.to_json)
             subject
@@ -278,27 +282,27 @@ RSpec.describe CodeOwnership::Cli do
         end
       end
 
-      context 'when run with no files' do
-        let(:argv) { ['for_file', '--json'] }
+      context "when run with no files" do
+        let(:argv) { ["for_file", "--json"] }
 
-        it 'outputs the team info in human readable format' do
+        it "outputs the team info in human readable format" do
           expect { subject }.to raise_error "Please pass in one file. Use `#{described_class::EXECUTABLE} for_file --help` for more info"
         end
       end
 
-      context 'when run with multiple files' do
-        let(:argv) { ['for_file', 'app/services/my_file.rb', 'app/services/my_file2.rb'] }
+      context "when run with multiple files" do
+        let(:argv) { ["for_file", "app/services/my_file.rb", "app/services/my_file2.rb"] }
 
-        it 'outputs the team info in human readable format' do
+        it "outputs the team info in human readable format" do
           expect { subject }.to raise_error "Please pass in one file. Use `#{described_class::EXECUTABLE} for_file --help` for more info"
         end
       end
     end
 
-    context 'when file is unowned' do
-      let(:argv) { ['for_file', 'app/services/unowned.rb'] }
+    context "when file is unowned" do
+      let(:argv) { ["for_file", "app/services/unowned.rb"] }
 
-      it 'prints Unowned' do
+      it "prints Unowned" do
         allow(CodeOwnership).to receive(:for_file).and_return(nil)
         expect(CodeOwnership::Cli).to receive(:puts).with(<<~MSG)
           Team: Unowned
@@ -307,10 +311,10 @@ RSpec.describe CodeOwnership::Cli do
         subject
       end
 
-      context 'when run with --verbose' do
-        let(:argv) { ['for_file', 'app/services/unowned.rb', '--verbose'] }
+      context "when run with --verbose" do
+        let(:argv) { ["for_file", "app/services/unowned.rb", "--verbose"] }
 
-        it 'prints Unowned' do
+        it "prints Unowned" do
           allow(CodeOwnership).to receive(:for_file_verbose).and_return(nil)
           expect(CodeOwnership::Cli).to receive(:puts).with(<<~MSG)
             Team: Unowned
@@ -321,38 +325,38 @@ RSpec.describe CodeOwnership::Cli do
       end
     end
 
-    context 'with --help' do
-      let(:argv) { ['for_file', '--help'] }
+    context "with --help" do
+      let(:argv) { ["for_file", "--help"] }
 
-      it 'shows help and exits' do
+      it "shows help and exits" do
         expect(CodeOwnership::Cli).to receive(:puts).at_least(:once)
         expect { subject }.to raise_error(SystemExit)
       end
     end
   end
 
-  describe 'version' do
-    let(:argv) { ['version'] }
+  describe "version" do
+    let(:argv) { ["version"] }
 
-    it 'outputs the version' do
+    it "outputs the version" do
       expect(CodeOwnership::Cli).to receive(:puts).with(CodeOwnership.version.join("\n"))
       subject
     end
   end
 
-  describe 'using unknown command' do
-    let(:argv) { ['some_command'] }
+  describe "using unknown command" do
+    let(:argv) { ["some_command"] }
 
-    it 'outputs help text' do
+    it "outputs help text" do
       expect(CodeOwnership::Cli).to receive(:puts).with("'some_command' is not a code_ownership command. See `#{described_class::EXECUTABLE} help`.")
       subject
     end
   end
 
-  describe 'passing in no command' do
+  describe "passing in no command" do
     let(:argv) { [] }
 
-    it 'outputs help text' do
+    it "outputs help text" do
       expected = <<~EXPECTED
         Usage: #{described_class::EXECUTABLE} <subcommand>
 

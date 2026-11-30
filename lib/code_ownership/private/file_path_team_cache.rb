@@ -1,5 +1,5 @@
-# frozen_string_literal: true
 # typed: strict
+# frozen_string_literal: true
 
 module CodeOwnership
   module Private
@@ -28,8 +28,10 @@ module CodeOwnership
 
       sig { returns(T::Hash[String, T.nilable(CodeTeams::Team)]) }
       def self.cache
-        @cache ||= T.let(@cache,
-          T.nilable(T::Hash[String, T.nilable(CodeTeams::Team)]))
+        @cache ||= T.let(
+          @cache,
+          T.nilable(T::Hash[String, T.nilable(CodeTeams::Team)])
+        )
         @cache ||= {}
       end
     end

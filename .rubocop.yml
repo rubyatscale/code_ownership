@@ -1,3 +1,17 @@
+inherit_from: .rubocop_todo.yml
+
+inherit_mode:
+  merge:
+    - Exclude
+    - Include
+
+inherit_gem:
+  rubocop-gusto:
+    - config/default.yml
+
+plugins:
+  - rubocop-gusto
+
 # The behavior of RuboCop can be controlled via the .rubocop.yml
 # configuration file. It makes it possible to enable/disable
 # certain cops (checks) and to alter their behavior if they accept
@@ -11,6 +25,7 @@
 AllCops:
   NewCops: enable
   Exclude:
+    - bin/**/*
     - vendor/bundle/**/**
     - tmp/**/**
     - target/**/**
@@ -123,3 +138,7 @@ Style/HashSyntax:
 Gemspec/DevelopmentDependencies:
   Enabled: true
   EnforcedStyle: gemspec
+
+Style/StringLiterals:
+  Enabled: true
+  EnforcedStyle: double_quotes
