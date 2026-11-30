@@ -56,7 +56,7 @@ RSpec.describe CodeOwnership do
             subject # caches paths -> teams
             allow(RustCodeOwners).to receive(:for_file)
             expect(described_class.for_file("packs/my_pack/owned_file.rb")).to eq(CodeTeams.find("Bar"))
-            expect(RustCodeOwners).to_not have_received(:for_file)
+            expect(RustCodeOwners).not_to have_received(:for_file)
           end
         end
       end
@@ -133,7 +133,7 @@ RSpec.describe CodeOwnership do
             subject # caches path -> team
             allow(RustCodeOwners).to receive(:for_file)
             expect(described_class.for_file(file_path)).to eq(CodeTeams.find("Bar"))
-            expect(RustCodeOwners).to_not have_received(:for_file)
+            expect(RustCodeOwners).not_to have_received(:for_file)
           end
         end
       end

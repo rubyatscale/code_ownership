@@ -43,7 +43,7 @@ RSpec.describe CodeOwnership::Cli do
         end
 
         it "has empty output" do
-          expect(CodeOwnership::Cli).to_not receive(:puts)
+          expect(CodeOwnership::Cli).not_to receive(:puts)
           subject
         end
       end
