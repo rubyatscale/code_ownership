@@ -91,7 +91,7 @@
           with:
             persist-credentials: false
   
-        - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
+        - uses: ruby/setup-ruby@be3c7df29b3349ec6bcfc6b4792f1cf9f5237d18 # v1.343.0
           with:
             ruby-version: '4.0'
 
@@ -249,7 +249,7 @@
       # A dry run builds without publishing, so there's nothing to announce.
       if: ${{ needs.release.result == 'success' && !inputs.dry_run }}
       steps:
-        - uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
+        - uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
           with:
             webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
             webhook-type: incoming-webhook
