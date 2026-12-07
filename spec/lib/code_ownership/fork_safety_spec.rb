@@ -4,7 +4,6 @@
 require "json"
 
 RSpec.describe CodeOwnership, "fork safety" do
-  # Sorbet can't see methods defined in blocks, which doesn't matter for a helper in an untyped spec.
   def in_forked_child(timeout: 10) # rubocop:disable Sorbet/BlockMethodDefinition
     reader, writer = IO.pipe
     pid = fork do
@@ -42,7 +41,7 @@ RSpec.describe CodeOwnership, "fork safety" do
       skip "fork is unavailable on this platform" unless Process.respond_to?(:fork)
 
       create_non_empty_application
-      # Runs the extension's parallel work in the parent, as a preloading server does before forking workers.
+      # Starts the parent's pool before forking, as a preloading server would.
       RustCodeOwners.generate_and_validate(nil, false)
     end
 

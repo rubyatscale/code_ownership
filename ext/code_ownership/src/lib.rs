@@ -11,13 +11,9 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 
 static POOL: Mutex<Option<(u32, &'static ThreadPool)>> = Mutex::new(None);
 
-/// Runs `op` on a rayon pool built by the current process.
-///
-/// A forked child inherits its parent's pool but none of the pool's threads, so work sent there never runs
-/// (rayon-rs/rayon#708). Each process builds its own pool instead. An inherited pool is leaked rather than
-/// dropped, because dropping it wakes its workers through locks that the fork may have copied while held.
-///
-/// Build Ruby objects only after this returns: `op` runs on a pool thread, not a Ruby thread.
+/// A forked child inherits its parent's pool without the pool's threads, so work sent there never runs
+/// (rayon-rs/rayon#708). The inherited pool is leaked: dropping it wakes workers through locks the fork may
+/// have copied while held. `op` runs on a pool thread, so build Ruby objects only after this returns.
 fn in_process_pool<R: Send>(ruby: &Ruby, op: impl FnOnce() -> R + Send) -> Result<R, Error> {
     let pid = std::process::id();
     let mut slot = POOL.lock().unwrap_or_else(PoisonError::into_inner);
