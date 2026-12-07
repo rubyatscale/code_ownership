@@ -10,7 +10,7 @@ use std::{
 
 use codeowners::runner::{self, RunConfig};
 use magnus::{Error, IntoValue, Ruby, Value, function, prelude::*};
-use rayon::{ThreadPool, ThreadPoolBuilder};
+use rayon::{ThreadPool, ThreadPoolBuildError, ThreadPoolBuilder};
 
 /// The process that built a pool: its pid, and how many forks separate it from the process that loaded the extension.
 type Owner = (u32, u64);
@@ -30,23 +30,25 @@ extern "C" fn count_fork() {
 /// (rayon-rs/rayon#708). The inherited pool is leaked: dropping it wakes workers through locks the fork may
 /// have copied while held. `op` runs on a pool thread, so build Ruby objects only after this returns.
 fn in_process_pool<R: Send>(ruby: &Ruby, op: impl FnOnce() -> R + Send) -> Result<R, Error> {
+    let pool = process_pool().map_err(|e| Error::new(ruby.exception_runtime_error(), e.to_string()))?;
+    Ok(pool.install(op))
+}
+
+fn process_pool() -> Result<&'static ThreadPool, ThreadPoolBuildError> {
     let current: Owner = (std::process::id(), FORKS.load(Ordering::Relaxed));
     let mut slot = POOL.lock().unwrap_or_else(PoisonError::into_inner);
-    let pool = match *slot {
-        Some((owner, pool)) if owner == current => pool,
+    match *slot {
+        Some((owner, pool)) if owner == current => Ok(pool),
         _ => {
             let pool = ThreadPoolBuilder::new()
                 // Linux keeps only the first 15 bytes of a thread name.
                 .thread_name(|index| format!("codeowners-{index}"))
-                .build()
-                .map_err(|e| Error::new(ruby.exception_runtime_error(), e.to_string()))?;
+                .build()?;
             let pool: &'static ThreadPool = Box::leak(Box::new(pool));
             *slot = Some((current, pool));
-            pool
+            Ok(pool)
         }
-    };
-    drop(slot);
-    Ok(pool.install(op))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -202,4 +204,19 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     module.define_singleton_method("clear_team_cache", function!(clear_team_cache, 0))?;
 
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_counted_fork_gets_a_new_pool_even_with_the_same_pid() {
+        let pool = process_pool().unwrap();
+        assert!(std::ptr::eq(pool, process_pool().unwrap()));
+
+        count_fork();
+
+        assert!(!std::ptr::eq(pool, process_pool().unwrap()));
+    }
 }
