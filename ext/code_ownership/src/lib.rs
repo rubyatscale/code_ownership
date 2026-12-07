@@ -21,7 +21,8 @@ fn in_process_pool<R: Send>(ruby: &Ruby, op: impl FnOnce() -> R + Send) -> Resul
         Some((owner, pool)) if owner == pid => pool,
         _ => {
             let pool = ThreadPoolBuilder::new()
-                .thread_name(|index| format!("code_ownership-{index}"))
+                // Linux keeps only the first 15 bytes of a thread name.
+                .thread_name(|index| format!("codeowners-{index}"))
                 .build()
                 .map_err(|e| Error::new(ruby.exception_runtime_error(), e.to_string()))?;
             let pool: &'static ThreadPool = Box::leak(Box::new(pool));
