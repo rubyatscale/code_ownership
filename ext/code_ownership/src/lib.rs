@@ -1,7 +1,41 @@
-use std::{collections::HashMap, env, path::PathBuf};
+use std::{
+    collections::HashMap,
+    env,
+    path::PathBuf,
+    sync::{Mutex, PoisonError},
+};
 
 use codeowners::runner::{self, RunConfig};
 use magnus::{Error, IntoValue, Ruby, Value, function, prelude::*};
+use rayon::{ThreadPool, ThreadPoolBuilder};
+
+static POOL: Mutex<Option<(u32, &'static ThreadPool)>> = Mutex::new(None);
+
+/// Runs `op` on a rayon pool built by the current process.
+///
+/// A forked child inherits its parent's pool but none of the pool's threads, so work sent there never runs
+/// (rayon-rs/rayon#708). Each process builds its own pool instead. An inherited pool is leaked rather than
+/// dropped, because dropping it wakes its workers through locks that the fork may have copied while held.
+///
+/// Build Ruby objects only after this returns: `op` runs on a pool thread, not a Ruby thread.
+fn in_process_pool<R: Send>(ruby: &Ruby, op: impl FnOnce() -> R + Send) -> Result<R, Error> {
+    let pid = std::process::id();
+    let mut slot = POOL.lock().unwrap_or_else(PoisonError::into_inner);
+    let pool = match *slot {
+        Some((owner, pool)) if owner == pid => pool,
+        _ => {
+            let pool = ThreadPoolBuilder::new()
+                .thread_name(|index| format!("code_ownership-{index}"))
+                .build()
+                .map_err(|e| Error::new(ruby.exception_runtime_error(), e.to_string()))?;
+            let pool: &'static ThreadPool = Box::leak(Box::new(pool));
+            *slot = Some((pid, pool));
+            pool
+        }
+    };
+    drop(slot);
+    Ok(pool.install(op))
+}
 
 #[derive(Clone, Debug)]
 pub struct Team {
@@ -23,13 +57,13 @@ impl IntoValue for Team {
 
 fn for_team(ruby: &Ruby, team_name: String) -> Result<Value, Error> {
     let run_config = build_run_config();
-    let team = runner::for_team(&run_config, &team_name);
+    let team = in_process_pool(ruby, || runner::for_team(&run_config, &team_name))?;
     validate_result(ruby, &team)
 }
 
 fn teams_for_files(ruby: &Ruby, file_paths: Vec<String>) -> Result<Value, Error> {
     let run_config = build_run_config();
-    let path_teams = runner::teams_for_files_from_codeowners(&run_config, &file_paths);
+    let path_teams = in_process_pool(ruby, || runner::teams_for_files_from_codeowners(&run_config, &file_paths))?;
     match path_teams {
         Ok(path_teams) => {
             let mut teams_map: HashMap<String, Option<Team>> = HashMap::new();
@@ -53,7 +87,7 @@ fn teams_for_files(ruby: &Ruby, file_paths: Vec<String>) -> Result<Value, Error>
 fn for_file(ruby: &Ruby, file_path: String) -> Result<Option<Value>, Error> {
     let run_config = build_run_config();
 
-    match runner::file_owner_for_file(&run_config, &file_path) {
+    match in_process_pool(ruby, || runner::file_owner_for_file(&run_config, &file_path))? {
         Ok(owner) => {
             if let Some(owner) = owner {
             let team = Team {
@@ -88,14 +122,14 @@ fn clear_team_cache() {
 fn validate(ruby: &Ruby, files: Option<Vec<String>>) -> Result<Value, Error> {
     let run_config = build_run_config();
     let files_vec = files.unwrap_or_default();
-    let run_result = runner::validate(&run_config, files_vec);
+    let run_result = in_process_pool(ruby, || runner::validate(&run_config, files_vec))?;
     validate_result(ruby, &run_result)
 }
 
 fn generate_and_validate(ruby: &Ruby, files: Option<Vec<String>>, git_stage: bool) -> Result<Value, Error> {
     let run_config = build_run_config();
     let files_vec = files.unwrap_or_default();
-    let run_result = runner::generate_and_validate(&run_config, files_vec, git_stage);
+    let run_result = in_process_pool(ruby, || runner::generate_and_validate(&run_config, files_vec, git_stage))?;
     validate_result(ruby, &run_result)
 }
 

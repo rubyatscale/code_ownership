@@ -16,6 +16,8 @@ rb-sys = { version = "0.9.111", features = [
 ] }
 magnus = { version = "0.9" }
 codeowners = { git = "https://github.com/rubyatscale/codeowners-rs.git", tag = "v0.7.2" }
+# Must resolve to the same rayon-core as codeowners' rayon, or `ThreadPool::install` won't reach its parallel iterators.
+rayon = "1.11"
 
 [dev-dependencies]
 rb-sys = { version = "0.9.117", features = [

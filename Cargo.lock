@@ -202,6 +202,7 @@ version = "0.1.0"
 dependencies = [
  "codeowners",
  "magnus",
+ "rayon",
  "rb-sys",
  "rb-sys-env",
 ]
