@@ -19,6 +19,9 @@ codeowners = { git = "https://github.com/rubyatscale/codeowners-rs.git", tag = "
 # Must resolve to the same rayon-core as codeowners' rayon, or `ThreadPool::install` won't reach its parallel iterators.
 rayon = "1.11"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 rb-sys = { version = "0.9.117", features = [
     "link-ruby",

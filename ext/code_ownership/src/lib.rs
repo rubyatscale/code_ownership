@@ -2,23 +2,38 @@ use std::{
     collections::HashMap,
     env,
     path::PathBuf,
-    sync::{Mutex, PoisonError},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use codeowners::runner::{self, RunConfig};
 use magnus::{Error, IntoValue, Ruby, Value, function, prelude::*};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
-static POOL: Mutex<Option<(u32, &'static ThreadPool)>> = Mutex::new(None);
+/// The process that built a pool: its pid, and how many forks separate it from the process that loaded the extension.
+type Owner = (u32, u64);
+
+static POOL: Mutex<Option<(Owner, &'static ThreadPool)>> = Mutex::new(None);
+
+/// Bumped in every forked child. The pid alone can't tell a child from the pool's owner, because a child can be given
+/// the pid of an ancestor that built a pool and has since exited.
+static FORKS: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(unix)]
+extern "C" fn count_fork() {
+    FORKS.fetch_add(1, Ordering::Relaxed);
+}
 
 /// A forked child inherits its parent's pool without the pool's threads, so work sent there never runs
 /// (rayon-rs/rayon#708). The inherited pool is leaked: dropping it wakes workers through locks the fork may
 /// have copied while held. `op` runs on a pool thread, so build Ruby objects only after this returns.
 fn in_process_pool<R: Send>(ruby: &Ruby, op: impl FnOnce() -> R + Send) -> Result<R, Error> {
-    let pid = std::process::id();
+    let current: Owner = (std::process::id(), FORKS.load(Ordering::Relaxed));
     let mut slot = POOL.lock().unwrap_or_else(PoisonError::into_inner);
     let pool = match *slot {
-        Some((owner, pool)) if owner == pid => pool,
+        Some((owner, pool)) if owner == current => pool,
         _ => {
             let pool = ThreadPoolBuilder::new()
                 // Linux keeps only the first 15 bytes of a thread name.
@@ -26,7 +41,7 @@ fn in_process_pool<R: Send>(ruby: &Ruby, op: impl FnOnce() -> R + Send) -> Resul
                 .build()
                 .map_err(|e| Error::new(ruby.exception_runtime_error(), e.to_string()))?;
             let pool: &'static ThreadPool = Box::leak(Box::new(pool));
-            *slot = Some((pid, pool));
+            *slot = Some((current, pool));
             pool
         }
     };
@@ -170,6 +185,13 @@ fn build_run_config() -> RunConfig {
 
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
+    // SAFETY: `count_fork` only bumps an atomic, which is async-signal-safe, as a forked child's handler must be. If
+    // registration fails, the pid still distinguishes every child that doesn't reuse an ancestor's pid.
+    #[cfg(unix)]
+    unsafe {
+        libc::pthread_atfork(None, None, Some(count_fork));
+    }
+
     let module = ruby.define_module("RustCodeOwners")?;
     module.define_singleton_method("for_file", function!(for_file, 1))?;
     module.define_singleton_method("generate_and_validate", function!(generate_and_validate, 2))?;
