@@ -185,14 +185,19 @@ fn build_run_config() -> RunConfig {
     }
 }
 
-#[magnus::init]
-fn init(ruby: &Ruby) -> Result<(), Error> {
+#[cfg(unix)]
+fn count_forks() {
     // SAFETY: `count_fork` only bumps an atomic, which is async-signal-safe, as a forked child's handler must be. If
     // registration fails, the pid still distinguishes every child that doesn't reuse an ancestor's pid.
-    #[cfg(unix)]
     unsafe {
         libc::pthread_atfork(None, None, Some(count_fork));
     }
+}
+
+#[magnus::init]
+fn init(ruby: &Ruby) -> Result<(), Error> {
+    #[cfg(unix)]
+    count_forks();
 
     let module = ruby.define_module("RustCodeOwners")?;
     module.define_singleton_method("for_file", function!(for_file, 1))?;
@@ -210,8 +215,31 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
 mod tests {
     use super::*;
 
+    // Both tests change `FORKS`, which a concurrent test would see.
+    static SERIAL: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn a_forked_child_counts_its_fork() {
+        let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        count_forks();
+        let parent_forks = FORKS.load(Ordering::Relaxed);
+
+        // SAFETY: the child only reads an atomic and calls `_exit`, both async-signal-safe.
+        match unsafe { libc::fork() } {
+            -1 => panic!("fork failed: {}", std::io::Error::last_os_error()),
+            0 => unsafe { libc::_exit(i32::from(FORKS.load(Ordering::Relaxed) != parent_forks + 1)) },
+            child => {
+                let mut status = 0;
+                assert_eq!(unsafe { libc::waitpid(child, &mut status, 0) }, child);
+                assert!(libc::WIFEXITED(status), "child didn't exit normally: {status}");
+                assert_eq!(libc::WEXITSTATUS(status), 0, "the child's fork wasn't counted");
+            }
+        }
+    }
+
     #[test]
     fn a_counted_fork_gets_a_new_pool_even_with_the_same_pid() {
+        let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
         let pool = process_pool().unwrap();
         assert!(std::ptr::eq(pool, process_pool().unwrap()));
 
