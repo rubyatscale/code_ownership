@@ -10,7 +10,7 @@ This file provides guidance to AI coding agents when working with code in this r
 bundle install
 
 # Run all tests (RSpec) — note: includes a native extension compile step
-bundle exec rake default   # compiles extension + runs specs
+bundle exec rake default   # compiles extension + runs specs and the extension's Rust tests
 
 # Run specs directly (after compiling)
 bundle exec rspec

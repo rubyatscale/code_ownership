@@ -201,7 +201,9 @@ name = "code_ownership"
 version = "0.1.0"
 dependencies = [
  "codeowners",
+ "libc",
  "magnus",
+ "rayon",
  "rb-sys",
  "rb-sys-env",
 ]

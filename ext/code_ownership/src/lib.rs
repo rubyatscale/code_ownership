@@ -1,7 +1,55 @@
-use std::{collections::HashMap, env, path::PathBuf};
+use std::{
+    collections::HashMap,
+    env,
+    path::PathBuf,
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 use codeowners::runner::{self, RunConfig};
 use magnus::{Error, IntoValue, Ruby, Value, function, prelude::*};
+use rayon::{ThreadPool, ThreadPoolBuildError, ThreadPoolBuilder};
+
+/// The process that built a pool: its pid, and how many forks separate it from the process that loaded the extension.
+type Owner = (u32, u64);
+
+static POOL: Mutex<Option<(Owner, &'static ThreadPool)>> = Mutex::new(None);
+
+/// Bumped in every forked child. The pid alone can't tell a child from the pool's owner, because a child can be given
+/// the pid of an ancestor that built a pool and has since exited.
+static FORKS: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(unix)]
+extern "C" fn count_fork() {
+    FORKS.fetch_add(1, Ordering::Relaxed);
+}
+
+/// A forked child inherits its parent's pool without the pool's threads, so work sent there never runs
+/// (rayon-rs/rayon#708). The inherited pool is leaked: dropping it wakes workers through locks the fork may
+/// have copied while held. `op` runs on a pool thread, so build Ruby objects only after this returns.
+fn in_process_pool<R: Send>(ruby: &Ruby, op: impl FnOnce() -> R + Send) -> Result<R, Error> {
+    let pool = process_pool().map_err(|e| Error::new(ruby.exception_runtime_error(), e.to_string()))?;
+    Ok(pool.install(op))
+}
+
+fn process_pool() -> Result<&'static ThreadPool, ThreadPoolBuildError> {
+    let current: Owner = (std::process::id(), FORKS.load(Ordering::Relaxed));
+    let mut slot = POOL.lock().unwrap_or_else(PoisonError::into_inner);
+    match *slot {
+        Some((owner, pool)) if owner == current => Ok(pool),
+        _ => {
+            let pool = ThreadPoolBuilder::new()
+                // Linux keeps only the first 15 bytes of a thread name.
+                .thread_name(|index| format!("codeowners-{index}"))
+                .build()?;
+            let pool: &'static ThreadPool = Box::leak(Box::new(pool));
+            *slot = Some((current, pool));
+            Ok(pool)
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct Team {
@@ -23,13 +71,13 @@ impl IntoValue for Team {
 
 fn for_team(ruby: &Ruby, team_name: String) -> Result<Value, Error> {
     let run_config = build_run_config();
-    let team = runner::for_team(&run_config, &team_name);
+    let team = in_process_pool(ruby, || runner::for_team(&run_config, &team_name))?;
     validate_result(ruby, &team)
 }
 
 fn teams_for_files(ruby: &Ruby, file_paths: Vec<String>) -> Result<Value, Error> {
     let run_config = build_run_config();
-    let path_teams = runner::teams_for_files_from_codeowners(&run_config, &file_paths);
+    let path_teams = in_process_pool(ruby, || runner::teams_for_files_from_codeowners(&run_config, &file_paths))?;
     match path_teams {
         Ok(path_teams) => {
             let mut teams_map: HashMap<String, Option<Team>> = HashMap::new();
@@ -53,7 +101,7 @@ fn teams_for_files(ruby: &Ruby, file_paths: Vec<String>) -> Result<Value, Error>
 fn for_file(ruby: &Ruby, file_path: String) -> Result<Option<Value>, Error> {
     let run_config = build_run_config();
 
-    match runner::file_owner_for_file(&run_config, &file_path) {
+    match in_process_pool(ruby, || runner::file_owner_for_file(&run_config, &file_path))? {
         Ok(owner) => {
             if let Some(owner) = owner {
             let team = Team {
@@ -88,14 +136,14 @@ fn clear_team_cache() {
 fn validate(ruby: &Ruby, files: Option<Vec<String>>) -> Result<Value, Error> {
     let run_config = build_run_config();
     let files_vec = files.unwrap_or_default();
-    let run_result = runner::validate(&run_config, files_vec);
+    let run_result = in_process_pool(ruby, || runner::validate(&run_config, files_vec))?;
     validate_result(ruby, &run_result)
 }
 
 fn generate_and_validate(ruby: &Ruby, files: Option<Vec<String>>, git_stage: bool) -> Result<Value, Error> {
     let run_config = build_run_config();
     let files_vec = files.unwrap_or_default();
-    let run_result = runner::generate_and_validate(&run_config, files_vec, git_stage);
+    let run_result = in_process_pool(ruby, || runner::generate_and_validate(&run_config, files_vec, git_stage))?;
     validate_result(ruby, &run_result)
 }
 
@@ -137,8 +185,20 @@ fn build_run_config() -> RunConfig {
     }
 }
 
+#[cfg(unix)]
+fn count_forks() {
+    // SAFETY: `count_fork` only bumps an atomic, which is async-signal-safe, as a forked child's handler must be. If
+    // registration fails, the pid still distinguishes every child that doesn't reuse an ancestor's pid.
+    unsafe {
+        libc::pthread_atfork(None, None, Some(count_fork));
+    }
+}
+
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
+    #[cfg(unix)]
+    count_forks();
+
     let module = ruby.define_module("RustCodeOwners")?;
     module.define_singleton_method("for_file", function!(for_file, 1))?;
     module.define_singleton_method("generate_and_validate", function!(generate_and_validate, 2))?;
@@ -149,4 +209,42 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     module.define_singleton_method("clear_team_cache", function!(clear_team_cache, 0))?;
 
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    // Both tests change `FORKS`, which a concurrent test would see.
+    static SERIAL: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn a_forked_child_counts_its_fork() {
+        let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        count_forks();
+        let parent_forks = FORKS.load(Ordering::Relaxed);
+
+        // SAFETY: the child only reads an atomic and calls `_exit`, both async-signal-safe.
+        match unsafe { libc::fork() } {
+            -1 => panic!("fork failed: {}", std::io::Error::last_os_error()),
+            0 => unsafe { libc::_exit(i32::from(FORKS.load(Ordering::Relaxed) != parent_forks + 1)) },
+            child => {
+                let mut status = 0;
+                assert_eq!(unsafe { libc::waitpid(child, &mut status, 0) }, child);
+                assert!(libc::WIFEXITED(status), "child didn't exit normally: {status}");
+                assert_eq!(libc::WEXITSTATUS(status), 0, "the child's fork wasn't counted");
+            }
+        }
+    }
+
+    #[test]
+    fn a_counted_fork_gets_a_new_pool_even_with_the_same_pid() {
+        let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        let pool = process_pool().unwrap();
+        assert!(std::ptr::eq(pool, process_pool().unwrap()));
+
+        count_fork();
+
+        assert!(!std::ptr::eq(pool, process_pool().unwrap()));
+    }
 }
