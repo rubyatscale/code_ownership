@@ -173,6 +173,14 @@ You can shovel this into a markdown file for easy viewing using the CLI:
 codeownership for_team 'My Team' > tmp/ownership_report.md
 ```
 
+### Calling-thread lookups (temporary)
+
+```ruby
+CodeOwnership.calling_thread_lookups = true
+```
+
+With this on, lookups run on the calling thread instead of the extension's thread pool, so a process that only looks files up, including a forked one, starts no pool threads. Set it at boot, before the first lookup. `for_team` and `validate!` still use the pool. It is off by default and will be removed once calling-thread lookups are the only lookup.
+
 ## Usage: Generating a `CODEOWNERS` file
 
 A `CODEOWNERS` file defines who owns specific files or paths in a repository. When you run `codeownership validate`, a `.github/CODEOWNERS` file will automatically be generated and updated.

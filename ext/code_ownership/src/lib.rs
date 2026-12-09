@@ -125,6 +125,45 @@ fn for_file(ruby: &Ruby, file_path: String) -> Result<Option<Value>, Error> {
     }
 }
 
+/// Like `teams_for_files`, but runs on the calling thread instead of the process pool.
+fn teams_for_files_on_calling_thread(ruby: &Ruby, file_paths: Vec<String>) -> Result<Value, Error> {
+    let run_config = build_run_config();
+    match runner::shared_teams_for_files_from_codeowners(&run_config, &file_paths) {
+        Ok(path_teams) => {
+            let teams_map: HashMap<String, Option<Team>> = path_teams
+                .into_iter()
+                .map(|(path, team)| {
+                    let team = team.map(|found_team| Team {
+                        team_name: found_team.name.to_string(),
+                        team_config_yml: found_team.name.to_string(),
+                        reasons: vec![],
+                    });
+                    (path, team)
+                })
+                .collect();
+            Ok(ruby.hash_from_iter(teams_map).into_value_with(ruby))
+        }
+        Err(e) => Err(Error::new(ruby.exception_runtime_error(), e.to_string())),
+    }
+}
+
+/// Like `for_file`, but runs on the calling thread instead of the process pool.
+fn for_file_on_calling_thread(ruby: &Ruby, file_path: String) -> Result<Option<Value>, Error> {
+    let run_config = build_run_config();
+    match runner::file_owner_for_file(&run_config, &file_path) {
+        Ok(Some(owner)) => {
+            let team = Team {
+                team_name: owner.team.name,
+                team_config_yml: owner.team_config_file_path.to_string(),
+                reasons: owner.sources.iter().map(|source| source.to_string()).collect(),
+            };
+            Ok(Some(team.into_value_with(ruby)))
+        }
+        Ok(None) => Ok(None),
+        Err(e) => Err(Error::new(ruby.exception_runtime_error(), e.to_string())),
+    }
+}
+
 fn version() -> String {
    runner::version()
 }
@@ -206,6 +245,8 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     module.define_singleton_method("for_team", function!(for_team, 1))?;
     module.define_singleton_method("version", function!(version, 0))?;
     module.define_singleton_method("teams_for_files", function!(teams_for_files, 1))?;
+    module.define_singleton_method("teams_for_files_on_calling_thread", function!(teams_for_files_on_calling_thread, 1))?;
+    module.define_singleton_method("for_file_on_calling_thread", function!(for_file_on_calling_thread, 1))?;
     module.define_singleton_method("clear_team_cache", function!(clear_team_cache, 0))?;
 
     Ok(())

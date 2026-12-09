@@ -24,6 +24,12 @@ module RustCodeOwners
     def teams_for_files(files)
     end
 
+    def teams_for_files_on_calling_thread(files)
+    end
+
+    def for_file_on_calling_thread(file)
+    end
+
     sig { void }
     def clear_team_cache
     end
