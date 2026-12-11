@@ -54,9 +54,9 @@ RSpec.describe CodeOwnership do
 
           it "returns the correct team" do
             subject # caches paths -> teams
-            allow(RustCodeOwners).to receive(:for_file)
+            allow(CodeOwnership::Private::TeamFinder).to receive(:native_for_file)
             expect(described_class.for_file("packs/my_pack/owned_file.rb")).to eq(CodeTeams.find("Bar"))
-            expect(RustCodeOwners).not_to have_received(:for_file)
+            expect(CodeOwnership::Private::TeamFinder).not_to have_received(:native_for_file)
           end
         end
       end
@@ -65,7 +65,7 @@ RSpec.describe CodeOwnership do
         let(:file_path) { ["packs/my_pack/owned_file.rb"] }
 
         before do
-          allow(RustCodeOwners).to receive(:teams_for_files).and_return({ file_path.first => { team_name: "Made Up Team" } })
+          allow(CodeOwnership::Private::TeamFinder).to receive(:native_teams_for_files).and_return({ file_path.first => { team_name: "Made Up Team" } })
         end
 
         it "returns nil" do
@@ -77,7 +77,7 @@ RSpec.describe CodeOwnership do
         let(:files) { ["packs/my_pack/owned_file.rb"] }
 
         before do
-          allow(RustCodeOwners).to receive(:teams_for_files).and_return({ files.first => { team_name: "Made Up Team" } })
+          allow(CodeOwnership::Private::TeamFinder).to receive(:native_teams_for_files).and_return({ files.first => { team_name: "Made Up Team" } })
         end
 
         it "raises an error" do
@@ -131,9 +131,9 @@ RSpec.describe CodeOwnership do
         context "subsequent for_file utilizes cached team" do
           it "returns the correct team" do
             subject # caches path -> team
-            allow(RustCodeOwners).to receive(:for_file)
+            allow(CodeOwnership::Private::TeamFinder).to receive(:native_for_file)
             expect(described_class.for_file(file_path)).to eq(CodeTeams.find("Bar"))
-            expect(RustCodeOwners).not_to have_received(:for_file)
+            expect(CodeOwnership::Private::TeamFinder).not_to have_received(:native_for_file)
           end
         end
       end
@@ -142,7 +142,7 @@ RSpec.describe CodeOwnership do
         let(:file_path) { "packs/my_pack/owned_file.rb" }
 
         before do
-          allow(RustCodeOwners).to receive(:teams_for_files).and_return({ file_path => { team_name: "Made Up Team" } })
+          allow(CodeOwnership::Private::TeamFinder).to receive(:native_teams_for_files).and_return({ file_path => { team_name: "Made Up Team" } })
         end
 
         it "returns nil" do
@@ -154,7 +154,7 @@ RSpec.describe CodeOwnership do
         let(:file_path) { "packs/my_pack/owned_file.rb" }
 
         before do
-          allow(RustCodeOwners).to receive(:teams_for_files).and_return({ file_path => { team_name: "Made Up Team" } })
+          allow(CodeOwnership::Private::TeamFinder).to receive(:native_teams_for_files).and_return({ file_path => { team_name: "Made Up Team" } })
         end
 
         it "raises an error" do
@@ -208,9 +208,9 @@ RSpec.describe CodeOwnership do
         context "when ownership is cached" do
           it "returns the correct team" do
             expect(subject).to eq CodeTeams.find("Bar")
-            allow(RustCodeOwners).to receive(:teams_for_files)
+            allow(CodeOwnership::Private::TeamFinder).to receive(:native_teams_for_files)
             expect(CodeOwnership.for_file(file_path)).to eq CodeTeams.find("Bar")
-            expect(RustCodeOwners).not_to have_received(:teams_for_files)
+            expect(CodeOwnership::Private::TeamFinder).not_to have_received(:native_teams_for_files)
           end
         end
       end
@@ -219,7 +219,7 @@ RSpec.describe CodeOwnership do
         let(:file_path) { "packs/my_pack/owned_file.rb" }
 
         before do
-          allow(RustCodeOwners).to receive(:teams_for_files).and_return({ file_path => { team_name: "Made Up Team" } })
+          allow(CodeOwnership::Private::TeamFinder).to receive(:native_teams_for_files).and_return({ file_path => { team_name: "Made Up Team" } })
         end
 
         it "returns nil by default" do
@@ -231,12 +231,12 @@ RSpec.describe CodeOwnership do
         let(:file_path) { "packs/my_pack/owned_file.rb" }
 
         it "raises an error when using from_codeowners path" do
-          allow(RustCodeOwners).to receive(:teams_for_files).and_return({ file_path => { team_name: "Made Up Team" } })
+          allow(CodeOwnership::Private::TeamFinder).to receive(:native_teams_for_files).and_return({ file_path => { team_name: "Made Up Team" } })
           expect { CodeOwnership.for_file(file_path, allow_raise: true) }.to raise_error(StandardError, /Could not find team with name:/)
         end
 
         it "raises an error when using single-file path" do
-          allow(RustCodeOwners).to receive(:for_file)
+          allow(CodeOwnership::Private::TeamFinder).to receive(:native_for_file)
             .and_return({ team_name: "Made Up Team", team_config_yml: "config/teams/made_up_team.yml", reasons: [] })
           expect { CodeOwnership.for_file(file_path, from_codeowners: false, allow_raise: true) }.to raise_error(StandardError, /Could not find team with name:/)
         end

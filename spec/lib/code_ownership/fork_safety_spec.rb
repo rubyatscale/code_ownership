@@ -100,6 +100,9 @@ RSpec.describe CodeOwnership, "fork safety" do
         let(:child_files) do
           ["directory/owner/some_directory_file.ts", "directory/owner/(my_folder)/some_other_file.ts", "app/madeup/other.rb"]
         end
+        # Not in either batch, so these lookups reach the extension instead of the cache.
+        let(:boot_file_without_codeowners) { "packs/my_other_package/my_file.rb" }
+        let(:child_file_without_codeowners) { "frontend/javascripts/packages/my_other_package/my_file.jsx" }
 
         before do
           skip "fork is unavailable on this platform" unless Process.respond_to?(:fork)
@@ -108,7 +111,7 @@ RSpec.describe CodeOwnership, "fork safety" do
           RustCodeOwners.generate_and_validate(nil, false)
           # A preloading server looks files up while it boots, before it forks.
           CodeOwnership.teams_for_files_from_codeowners(boot_files)
-          CodeOwnership.for_file(boot_files.first, from_codeowners: false)
+          CodeOwnership.for_file(boot_file_without_codeowners, from_codeowners: false)
         end
 
         it "looks up several files from CODEOWNERS" do
@@ -123,14 +126,25 @@ RSpec.describe CodeOwnership, "fork safety" do
           )
         end
 
+        it "looks up a file without CODEOWNERS" do
+          team = in_forked_child { CodeOwnership.for_file(child_file_without_codeowners, from_codeowners: false)&.name }
+
+          expect(team).to eq("Bar")
+        end
+
         # With the setting off the child starts the pool by design, so there is nothing to assert.
         if setting
           it "looks files up without starting the extension's threads" do
             added_threads = in_forked_child do
+              allow(RustCodeOwners).to receive(:teams_for_files_on_calling_thread).and_call_original
+              allow(RustCodeOwners).to receive(:for_file_on_calling_thread).and_call_original
               threads_before = native_thread_count
               CodeOwnership.teams_for_files_from_codeowners(child_files)
-              CodeOwnership.for_file(child_files.first, from_codeowners: false)
-              native_thread_count - threads_before
+              CodeOwnership.for_file(child_file_without_codeowners, from_codeowners: false)
+              added = native_thread_count - threads_before
+              expect(RustCodeOwners).to have_received(:teams_for_files_on_calling_thread)
+              expect(RustCodeOwners).to have_received(:for_file_on_calling_thread)
+              added
             end
 
             expect(added_threads).to eq(0)
