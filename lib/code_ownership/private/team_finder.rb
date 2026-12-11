@@ -12,7 +12,7 @@ module CodeOwnership
 
         return FilePathTeamCache.get(file_path) if FilePathTeamCache.cached?(file_path)
 
-        result = T.let(RustCodeOwners.for_file(file_path), T.nilable(FileOwnershipDetails))
+        result = T.let(native_for_file(file_path), T.nilable(FileOwnershipDetails))
 
         if result.nil?
           FilePathTeamCache.set(file_path, nil)
@@ -40,7 +40,7 @@ module CodeOwnership
         return result if not_cached_files.empty?
 
         # Process non-cached files
-        ::RustCodeOwners.teams_for_files(not_cached_files).each do |path_team|
+        native_teams_for_files(not_cached_files).each do |path_team|
           file_path, team = path_team
           found_team = team ? find_team!(team[:team_name], allow_raise: allow_raise) : nil
           FilePathTeamCache.set(file_path, found_team)
@@ -48,6 +48,24 @@ module CodeOwnership
         end
 
         result
+      end
+
+      sig { params(files: T::Array[String]).returns(T::Hash[String, T.nilable(T::Hash[Symbol, T.untyped])]) }
+      def self.native_teams_for_files(files)
+        if CodeOwnership.calling_thread_lookups
+          ::RustCodeOwners.teams_for_files_on_calling_thread(files)
+        else
+          ::RustCodeOwners.teams_for_files(files)
+        end
+      end
+
+      sig { params(file: String).returns(T.nilable(FileOwnershipDetails)) }
+      def self.native_for_file(file)
+        if CodeOwnership.calling_thread_lookups
+          ::RustCodeOwners.for_file_on_calling_thread(file)
+        else
+          ::RustCodeOwners.for_file(file)
+        end
       end
 
       sig { params(klass: T.nilable(T.any(T::Class[T.anything], T::Module[T.anything]))).returns(T.nilable(::CodeTeams::Team)) }

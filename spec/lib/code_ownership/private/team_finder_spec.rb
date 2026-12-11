@@ -14,7 +14,7 @@ RSpec.describe CodeOwnership::Private::TeamFinder do
     end
 
     it "caches positive results" do
-      allow(RustCodeOwners).to receive(:for_file).with(file_path)
+      allow(described_class).to receive(:native_for_file).with(file_path)
         .and_return(rust_result, nil)
 
       first = described_class.for_file(file_path)
@@ -26,7 +26,7 @@ RSpec.describe CodeOwnership::Private::TeamFinder do
     end
 
     it "caches nil when rust returns nil" do
-      allow(RustCodeOwners).to receive(:for_file).with(file_path)
+      allow(described_class).to receive(:native_for_file).with(file_path)
         .and_return(nil, rust_result)
 
       first = described_class.for_file(file_path)

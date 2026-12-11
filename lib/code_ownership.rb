@@ -33,6 +33,21 @@ module CodeOwnership
     { team_name: String, team_config_yml: String, reasons: T::Array[String] }
   end
 
+  @calling_thread_lookups = T.let(false, T::Boolean)
+
+  # Temporary. When true, file lookups run on the calling thread instead of the extension's thread pool,
+  # so a process that only looks files up, including a forked one, starts no pool threads.
+  # Off by default; this setting will be removed once calling-thread lookups are the only lookup.
+  sig { returns(T::Boolean) }
+  def self.calling_thread_lookups
+    @calling_thread_lookups
+  end
+
+  sig { params(value: T::Boolean).void }
+  def self.calling_thread_lookups=(value)
+    @calling_thread_lookups = value
+  end
+
   # Returns the version of the code_ownership gem and the codeowners-rs gem.
   sig { returns(T::Array[String]) }
   def self.version
@@ -163,7 +178,7 @@ module CodeOwnership
   #
   sig { params(file: String).returns(T.nilable(FileOwnershipDetails)) }
   def self.for_file_verbose(file)
-    ::RustCodeOwners.for_file(file)
+    Private::TeamFinder.native_for_file(file)
   end
 
   sig { params(team: T.any(CodeTeams::Team, String)).returns(T::Array[String]) }
@@ -321,6 +336,7 @@ module CodeOwnership
   # has different ownership and tracked files.
   # It also clears the team files that codeowners-rs caches for `for_file(..., from_codeowners: false)`,
   # so call it after adding or editing team files in a long-lived process.
+  # That also clears the teams that the calling-thread lookups use.
   sig { void }
   def self.bust_caches!
     Private::FilePathTeamCache.bust_cache!
