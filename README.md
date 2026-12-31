@@ -229,6 +229,22 @@ codeownership validate path/to/file1.rb path/to/file2.rb
 codeownership validate --diff
 ```
 
+### Ignored directories
+
+CodeOwnership skips some top-level directories when it looks for files, even if they match `owned_globs`. By default these are `.git`, `.idea`, `.vscode`, `.yarn`, `ar_doc`, `db`, `helm`, `log`, `node_modules`, `sorbet` and `tmp`. Set `ignore_dirs` in `config/code_ownership.yml` to replace this list, for example to give files in `db` an owner:
+
+```yml
+ignore_dirs:
+  - .git
+  - log
+  - node_modules
+  - tmp
+```
+
+Files in an ignored directory are left out of the generated `CODEOWNERS` file, and `validate` doesn't report them when they have no owner. `CodeOwnership.for_file` therefore returns `nil` for them.
+
+The `codeownership for_file` command, `CodeOwnership.for_file(file, from_codeowners: false)` and `CodeOwnership.for_class` read the source files instead of `CODEOWNERS` and don't take `ignore_dirs` into account. They can return a team for a file in an ignored directory.
+
 ## Development
 
 Please add to `CHANGELOG.md` and this `README.md` when you make changes.
